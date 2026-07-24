@@ -24,23 +24,38 @@ export function Badge({ label, tone = "neutral" }: { label: string; tone?: Badge
   return (
     <View
       style={{
-        alignSelf: "flex-start",
-        borderRadius: tokens.radii.full,
-        backgroundColor: palette.background,
-        paddingHorizontal: 9,
-        paddingVertical: 4,
+        flexGrow: 0,
+        flexShrink: 1,
+        flexDirection: "row",
+        alignItems: "center",
       }}
     >
-      <Text
+      <View
         style={{
-          color: palette.foreground,
-          fontSize: 12,
-          fontWeight: "600",
-          lineHeight: 16,
+          minHeight: 24,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: tokens.radii.full,
+          backgroundColor: palette.background,
+          paddingHorizontal: 9,
+          paddingVertical: 4,
         }}
       >
-        {label}
-      </Text>
+        <Text
+          numberOfLines={1}
+          style={{
+            color: palette.foreground,
+            fontSize: 12,
+            fontWeight: "600",
+            includeFontPadding: false,
+            lineHeight: 16,
+            textAlignVertical: "center",
+          }}
+        >
+          {label}
+        </Text>
+      </View>
     </View>
   );
 }
