@@ -1,25 +1,29 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import {
-  DEFAULT_THEME_PRESET_ID,
-  isThemePresetId,
-  type ThemePresetId,
-} from "@/constants/theme-presets";
+  GLOBAL_THEME_TENANT_KEY,
+  type ApplicationThemeRecord,
+  createThemeConfiguration,
+  normalizeThemeConfiguration,
+  type ThemeConfiguration,
+} from "@/constants/theme-config";
 import { supabase } from "@/lib/supabase";
 
-export const APPLICATION_THEME_SETTING_KEY = "theme";
-const APPLICATION_THEME_CACHE_KEY = "application-theme-preset";
-const THEME_SETTING_VERSION = 1;
+const APPLICATION_THEME_CACHE_KEY = "application-theme-v2";
 const THEME_SYNC_REQUEST_TIMEOUT_MS = 10_000;
 
-interface ThemeSettingValue {
-  preset: ThemePresetId;
+interface ApplicationThemeRow {
+  configuration: unknown;
+  created_at: string;
+  description: string | null;
+  id: string;
+  is_active: boolean;
+  is_system: boolean;
+  name: string;
+  slug: string;
+  tenant_key: string;
+  updated_at: string;
   version: number;
-}
-
-interface AppSettingRow {
-  key: string;
-  value: unknown;
 }
 
 interface ErrorLike {
@@ -35,6 +39,7 @@ export type ThemeSyncStatus =
   | "synced"
   | "missing"
   | "invalid"
+  | "conflict"
   | "unconfigured"
   | "forbidden"
   | "offline"
@@ -47,13 +52,24 @@ export interface ThemeSyncState {
 }
 
 export interface ThemeSettingResult {
-  presetId: ThemePresetId;
   syncState: ThemeSyncState;
+  theme: ApplicationThemeRecord;
+}
+
+export interface ThemeSaveInput {
+  activate?: boolean;
+  configuration: ThemeConfiguration;
+  description?: string | null;
+  expectedVersion?: number | null;
+  id?: string | null;
+  name: string;
+  tenantKey?: string;
 }
 
 export interface ThemeSaveResult {
   error: string | null;
   syncState: ThemeSyncState;
+  theme: ApplicationThemeRecord | null;
 }
 
 export const initialThemeSyncState: ThemeSyncState = {
@@ -78,10 +94,58 @@ function developmentLog(
   console.info(`[theme-sync] ${message}`, details ?? {});
 }
 
-function parseThemeSetting(value: unknown): ThemePresetId | null {
+function createFallbackTheme(): ApplicationThemeRecord {
+  return {
+    basedOnPresetId: "default",
+    configuration: createThemeConfiguration(),
+    createdAt: new Date(0).toISOString(),
+    description: "Local fallback theme",
+    id: null,
+    isActive: true,
+    isSystem: false,
+    name: "Application theme",
+    slug: "application-theme",
+    tenantKey: GLOBAL_THEME_TENANT_KEY,
+    updatedAt: new Date(0).toISOString(),
+    version: 1,
+  };
+}
+
+function mapThemeRow(value: unknown): ApplicationThemeRecord | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const preset = (value as Partial<ThemeSettingValue>).preset;
-  return isThemePresetId(preset) ? preset : null;
+  const row = value as Partial<ApplicationThemeRow>;
+  if (
+    typeof row.id !== "string" ||
+    typeof row.name !== "string" ||
+    typeof row.slug !== "string" ||
+    typeof row.tenant_key !== "string" ||
+    typeof row.version !== "number"
+  ) {
+    return null;
+  }
+
+  const configuration = normalizeThemeConfiguration(row.configuration);
+  return {
+    basedOnPresetId: configuration.basedOnPresetId,
+    configuration,
+    createdAt:
+      typeof row.created_at === "string"
+        ? row.created_at
+        : new Date(0).toISOString(),
+    description:
+      typeof row.description === "string" ? row.description : null,
+    id: row.id,
+    isActive: row.is_active === true,
+    isSystem: row.is_system === true,
+    name: row.name.trim() || "Application theme",
+    slug: row.slug,
+    tenantKey: row.tenant_key,
+    updatedAt:
+      typeof row.updated_at === "string"
+        ? row.updated_at
+        : new Date(0).toISOString(),
+    version: Math.max(1, Math.floor(row.version)),
+  };
 }
 
 function classifySyncError(error: ErrorLike): ThemeSyncState {
@@ -89,10 +153,19 @@ function classifySyncError(error: ErrorLike): ThemeSyncState {
   const rawMessage = error.message ?? "Unknown theme synchronization error.";
   const normalizedMessage = rawMessage.toLowerCase();
 
+  if (code === "40001") {
+    return {
+      message:
+        "This theme changed after the editor was opened. Reload the latest version before saving.",
+      retryable: false,
+      status: "conflict",
+    };
+  }
+
   if (code === "PGRST205" || code === "42P01") {
     return {
       message:
-        "Theme storage is not provisioned. Apply the app_settings Supabase migration, then retry synchronization.",
+        "Dynamic theme storage is not provisioned. Apply migration 202607250005_create_dynamic_themes.sql, then retry.",
       retryable: false,
       status: "unconfigured",
     };
@@ -106,7 +179,7 @@ function classifySyncError(error: ErrorLike): ThemeSyncState {
   ) {
     return {
       message:
-        "Supabase denied access to theme settings. Verify the app_settings RLS policies and the user's theme.edit permission.",
+        "Supabase denied theme access. Verify the dynamic theme RLS policies and the current user's theme permission.",
       retryable: false,
       status: "forbidden",
     };
@@ -122,7 +195,7 @@ function classifySyncError(error: ErrorLike): ThemeSyncState {
   ) {
     return {
       message:
-        "Theme synchronization is offline. The cached theme remains active while the application reconnects.",
+        "Theme synchronization is offline. The validated cached theme remains active while the application reconnects.",
       retryable: true,
       status: "offline",
     };
@@ -130,56 +203,80 @@ function classifySyncError(error: ErrorLike): ThemeSyncState {
 
   return {
     message:
-      "Theme synchronization failed. The cached theme remains active and synchronization will retry.",
+      "Theme synchronization failed. The validated cached theme remains active and synchronization will retry.",
     retryable: true,
     status: "error",
   };
 }
 
-function logSyncFailure(operation: "fetch" | "save", error: ErrorLike): void {
+function logSyncFailure(
+  operation: "activate" | "delete" | "fetch" | "list" | "save",
+  error: ErrorLike,
+): void {
   developmentLog(`Supabase ${operation} failed.`, {
     code: error.code ?? "unknown",
     details: error.details ?? null,
     hint: error.hint ?? null,
     message: error.message ?? "Unknown error",
     schema: "public",
-    settingKey: APPLICATION_THEME_SETTING_KEY,
-    table: "app_settings",
+    table: "application_themes",
+    tenantKey: GLOBAL_THEME_TENANT_KEY,
   });
 }
 
-export async function getCachedThemePreset(): Promise<ThemePresetId> {
+export async function getCachedApplicationTheme(): Promise<ApplicationThemeRecord> {
   try {
     const cached = await AsyncStorage.getItem(APPLICATION_THEME_CACHE_KEY);
-    if (!cached) return DEFAULT_THEME_PRESET_ID;
-    if (isThemePresetId(cached)) return cached;
+    if (!cached) return createFallbackTheme();
+    const parsed = JSON.parse(cached) as unknown;
+    const mapped = mapThemeRow(
+      parsed &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed) &&
+        "configuration" in parsed
+        ? {
+            ...(parsed as Record<string, unknown>),
+            created_at: (parsed as Record<string, unknown>).createdAt,
+            is_active: (parsed as Record<string, unknown>).isActive,
+            is_system: (parsed as Record<string, unknown>).isSystem,
+            tenant_key: (parsed as Record<string, unknown>).tenantKey,
+            updated_at: (parsed as Record<string, unknown>).updatedAt,
+          }
+        : parsed,
+    );
+    if (mapped) return mapped;
 
-    developmentLog("Discarded an invalid cached theme preset.", {
-      cachedValue: cached,
-    });
+    developmentLog("Discarded an invalid cached theme document.");
     await AsyncStorage.removeItem(APPLICATION_THEME_CACHE_KEY).catch(
       () => undefined,
     );
   } catch (error) {
-    developmentLog("Unable to read the cached theme preset.", {
+    developmentLog("Unable to restore the cached theme document.", {
       message: error instanceof Error ? error.message : String(error),
     });
+    await AsyncStorage.removeItem(APPLICATION_THEME_CACHE_KEY).catch(
+      () => undefined,
+    );
   }
 
-  return DEFAULT_THEME_PRESET_ID;
+  return createFallbackTheme();
 }
 
-export async function cacheThemePreset(
-  presetId: ThemePresetId,
+export async function cacheApplicationTheme(
+  theme: ApplicationThemeRecord,
 ): Promise<void> {
-  if (!isThemePresetId(presetId)) {
-    throw new Error(`Cannot cache unknown theme preset: ${String(presetId)}`);
-  }
-  await AsyncStorage.setItem(APPLICATION_THEME_CACHE_KEY, presetId);
+  const validated = {
+    ...theme,
+    configuration: normalizeThemeConfiguration(theme.configuration),
+  };
+  await AsyncStorage.setItem(
+    APPLICATION_THEME_CACHE_KEY,
+    JSON.stringify(validated),
+  );
 }
 
-async function performThemePresetFetch(): Promise<ThemeSettingResult> {
-  const fallbackPresetId = await getCachedThemePreset();
+async function performThemeFetch(): Promise<ThemeSettingResult> {
+  const fallbackTheme = await getCachedApplicationTheme();
   const abortController = new AbortController();
   const timeout = setTimeout(
     () => abortController.abort(),
@@ -190,9 +287,12 @@ async function performThemePresetFetch(): Promise<ThemeSettingResult> {
   try {
     response = await supabase
       .schema("public")
-      .from("app_settings")
-      .select("key,value")
-      .eq("key", APPLICATION_THEME_SETTING_KEY)
+      .from("application_themes")
+      .select(
+        "id,tenant_key,name,slug,description,configuration,version,is_active,is_system,created_at,updated_at",
+      )
+      .eq("tenant_key", GLOBAL_THEME_TENANT_KEY)
+      .eq("is_active", true)
       .abortSignal(abortController.signal)
       .maybeSingle();
   } catch (caughtError: unknown) {
@@ -203,60 +303,44 @@ async function performThemePresetFetch(): Promise<ThemeSettingResult> {
           : String(caughtError),
     };
     logSyncFailure("fetch", error);
-    return {
-      presetId: fallbackPresetId,
-      syncState: classifySyncError(error),
-    };
+    return { syncState: classifySyncError(error), theme: fallbackTheme };
   } finally {
     clearTimeout(timeout);
   }
 
   const { data, error } = response;
-
   if (error) {
     logSyncFailure("fetch", error);
-    return {
-      presetId: fallbackPresetId,
-      syncState: classifySyncError(error),
-    };
+    return { syncState: classifySyncError(error), theme: fallbackTheme };
   }
 
-  const row = data as AppSettingRow | null;
-  if (!row) {
-    await cacheThemePreset(DEFAULT_THEME_PRESET_ID).catch(() => undefined);
-    developmentLog("The theme row is missing; using the default preset.", {
-      settingKey: APPLICATION_THEME_SETTING_KEY,
-    });
+  if (!data) {
     return {
-      presetId: DEFAULT_THEME_PRESET_ID,
       syncState: {
         message:
-          "No shared theme setting exists yet. The Default preset is active; an administrator can save it to create the setting.",
+          "No active shared theme exists. The validated default theme is active until an administrator saves one.",
         retryable: false,
         status: "missing",
       },
+      theme: fallbackTheme,
     };
   }
 
-  const presetId = parseThemeSetting(row.value);
-  if (!presetId) {
-    await cacheThemePreset(DEFAULT_THEME_PRESET_ID).catch(() => undefined);
-    developmentLog("The database theme value is invalid; using Default.", {
-      settingKey: APPLICATION_THEME_SETTING_KEY,
-      value: row.value,
-    });
+  const theme = mapThemeRow(data);
+  if (!theme) {
+    developmentLog("The active database theme was invalid.", { data });
     return {
-      presetId: DEFAULT_THEME_PRESET_ID,
       syncState: {
         message:
-          "The shared theme value is invalid. The Default preset is active; save a valid preset to repair it.",
+          "The active shared theme is invalid. The validated cached theme remains active until an administrator repairs it.",
         retryable: false,
         status: "invalid",
       },
+      theme: fallbackTheme,
     };
   }
 
-  await cacheThemePreset(presetId).catch((cacheError: unknown) => {
+  await cacheApplicationTheme(theme).catch((cacheError: unknown) => {
     developmentLog("The synchronized theme could not be cached.", {
       message:
         cacheError instanceof Error
@@ -266,103 +350,147 @@ async function performThemePresetFetch(): Promise<ThemeSettingResult> {
   });
 
   return {
-    presetId,
-    syncState: {
-      message: null,
-      retryable: false,
-      status: "synced",
-    },
+    syncState: { message: null, retryable: false, status: "synced" },
+    theme,
   };
 }
 
-export function fetchApplicationThemePreset(): Promise<ThemeSettingResult> {
+export function fetchApplicationTheme(): Promise<ThemeSettingResult> {
   if (inFlightThemeFetch) return inFlightThemeFetch;
-
-  inFlightThemeFetch = performThemePresetFetch().finally(() => {
+  inFlightThemeFetch = performThemeFetch().finally(() => {
     inFlightThemeFetch = null;
   });
   return inFlightThemeFetch;
 }
 
-export async function saveApplicationThemePreset(
-  presetId: ThemePresetId,
-): Promise<ThemeSaveResult> {
-  if (!isThemePresetId(presetId)) {
-    const syncState: ThemeSyncState = {
-      message: "The selected theme preset is invalid.",
-      retryable: false,
-      status: "invalid",
-    };
-    return { error: syncState.message, syncState };
-  }
-
-  const value: ThemeSettingValue = {
-    preset: presetId,
-    version: THEME_SETTING_VERSION,
-  };
-  const { error } = await supabase
+export async function listApplicationThemes(): Promise<{
+  error: string | null;
+  themes: ApplicationThemeRecord[];
+}> {
+  const { data, error } = await supabase
     .schema("public")
-    .from("app_settings")
-    .upsert(
-      {
-        key: APPLICATION_THEME_SETTING_KEY,
-        value,
-      },
-      { onConflict: "key" },
-    );
+    .from("application_themes")
+    .select(
+      "id,tenant_key,name,slug,description,configuration,version,is_active,is_system,created_at,updated_at",
+    )
+    .eq("tenant_key", GLOBAL_THEME_TENANT_KEY)
+    .order("updated_at", { ascending: false });
 
   if (error) {
-    logSyncFailure("save", error);
-    const syncState = classifySyncError(error);
-    return { error: syncState.message, syncState };
+    logSyncFailure("list", error);
+    return { error: classifySyncError(error).message, themes: [] };
   }
-
-  await cacheThemePreset(presetId).catch((cacheError: unknown) => {
-    developmentLog("The saved theme could not be cached.", {
-      message:
-        cacheError instanceof Error
-          ? cacheError.message
-          : String(cacheError),
-    });
-  });
 
   return {
     error: null,
-    syncState: {
-      message: null,
-      retryable: false,
-      status: "synced",
-    },
+    themes: (data ?? [])
+      .map(mapThemeRow)
+      .filter((theme): theme is ApplicationThemeRecord => theme !== null),
   };
+}
+
+export async function saveApplicationTheme(
+  input: ThemeSaveInput,
+): Promise<ThemeSaveResult> {
+  const configuration = normalizeThemeConfiguration(input.configuration);
+  const { data: savedThemeId, error: rpcError } = await supabase.rpc(
+    "save_application_theme",
+    {
+      activate_theme: input.activate ?? true,
+      expected_version: input.expectedVersion ?? null,
+      target_tenant_key: input.tenantKey ?? GLOBAL_THEME_TENANT_KEY,
+      target_theme_id: input.id ?? undefined,
+      theme_configuration: configuration,
+      theme_description: input.description ?? undefined,
+      theme_name: input.name.trim(),
+    },
+  );
+
+  if (rpcError) {
+    logSyncFailure("save", rpcError);
+    const syncState = classifySyncError(rpcError);
+    return { error: syncState.message, syncState, theme: null };
+  }
+
+  const { data, error } = await supabase
+    .schema("public")
+    .from("application_themes")
+    .select(
+      "id,tenant_key,name,slug,description,configuration,version,is_active,is_system,created_at,updated_at",
+    )
+    .eq("id", savedThemeId as string)
+    .single();
+
+  if (error) {
+    logSyncFailure("fetch", error);
+    const syncState = classifySyncError(error);
+    return { error: syncState.message, syncState, theme: null };
+  }
+
+  const theme = mapThemeRow(data);
+  if (!theme) {
+    const syncState: ThemeSyncState = {
+      message: "Supabase returned an invalid theme after saving.",
+      retryable: true,
+      status: "invalid",
+    };
+    return { error: syncState.message, syncState, theme: null };
+  }
+
+  if (theme.isActive) {
+    await cacheApplicationTheme(theme).catch(() => undefined);
+  }
+  return {
+    error: null,
+    syncState: { message: null, retryable: false, status: "synced" },
+    theme,
+  };
+}
+
+export async function activateApplicationTheme(
+  themeId: string,
+): Promise<{ error: string | null }> {
+  const { error } = await supabase.rpc("activate_application_theme", {
+    target_tenant_key: GLOBAL_THEME_TENANT_KEY,
+    target_theme_id: themeId,
+  });
+  if (!error) return { error: null };
+  logSyncFailure("activate", error);
+  return { error: classifySyncError(error).message };
+}
+
+export async function deleteApplicationTheme(
+  themeId: string,
+): Promise<{ error: string | null }> {
+  const { error } = await supabase.rpc("delete_application_theme", {
+    target_theme_id: themeId,
+  });
+  if (!error) return { error: null };
+  logSyncFailure("delete", error);
+  return { error: classifySyncError(error).message };
 }
 
 type ThemeRealtimeStatus = "connected" | "disconnected";
 
 export function subscribeToApplicationTheme(
-  onThemeChange: (presetId: ThemePresetId) => void,
+  onThemeChange: (theme: ApplicationThemeRecord) => void,
   onConnectionChange?: (status: ThemeRealtimeStatus) => void,
 ): () => void {
   let closed = false;
   const channel = supabase
-    .channel("application-theme-setting")
+    .channel("active-application-theme")
     .on(
       "postgres_changes",
       {
         event: "*",
         schema: "public",
-        table: "app_settings",
-        filter: `key=eq.${APPLICATION_THEME_SETTING_KEY}`,
+        table: "application_themes",
+        filter: `tenant_key=eq.${GLOBAL_THEME_TENANT_KEY}`,
       },
       (payload) => {
-        const presetId = parseThemeSetting(
-          (payload.new as Partial<AppSettingRow> | null)?.value,
-        );
-        if (!presetId) {
-          developmentLog("Ignored an invalid realtime theme payload.");
-          return;
-        }
-
-        cacheThemePreset(presetId).catch((cacheError: unknown) => {
+        const theme = mapThemeRow(payload.new);
+        if (!theme?.isActive) return;
+        cacheApplicationTheme(theme).catch((cacheError: unknown) => {
           developmentLog("A realtime theme could not be cached.", {
             message:
               cacheError instanceof Error
@@ -370,7 +498,7 @@ export function subscribeToApplicationTheme(
                 : String(cacheError),
           });
         });
-        onThemeChange(presetId);
+        onThemeChange(theme);
       },
     )
     .subscribe((status, error) => {

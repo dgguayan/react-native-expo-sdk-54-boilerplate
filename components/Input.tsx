@@ -56,10 +56,11 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             borderColor: error
               ? colors.danger
               : focused
-                ? colors.focusRing
-                : colors.borderStrong,
+                ? colors.inputFocus
+                : colors.inputBorder,
             borderRadius: tokens.radii.md,
-            backgroundColor: colors.input,
+            backgroundColor:
+              props.editable === false ? colors.inputDisabled : colors.input,
             paddingHorizontal: tokens.spacing.sm,
           },
         ]}
@@ -84,15 +85,18 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             setFocused(true);
             onFocus?.(event);
           }}
-          placeholderTextColor={colors.foregroundSubtle}
-          selectionColor={colors.brand}
+          placeholderTextColor={colors.inputPlaceholder}
+          selectionColor={colors.controlActive}
           style={[
             {
               flex: 1,
               minWidth: 0,
               flexShrink: 1,
               paddingVertical: 11,
-              color: colors.foreground,
+              color:
+                props.editable === false
+                  ? colors.disabledForeground
+                  : colors.inputForeground,
               fontSize: 15,
               lineHeight: 20,
             },

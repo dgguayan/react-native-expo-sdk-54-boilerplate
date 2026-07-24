@@ -15,7 +15,8 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({ onMenuPress, title }: AppHeaderProps) {
-  const { colors, resolvedTheme, toggleTheme, tokens } = useAppTheme();
+  const { branding, colors, resolvedTheme, toggleTheme, tokens } =
+    useAppTheme();
   const { desktopCollapsed, isDesktop } = useAppShell();
   const responsive = useResponsiveLayout();
 
@@ -73,7 +74,7 @@ export function AppHeader({ onMenuPress, title }: AppHeaderProps) {
           {isDesktop ? (
             <>
             <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>
-                Workspace
+                {branding.shortName}
               </Text>
               <Text style={{ color: colors.foregroundSubtle, fontSize: 13 }}>
                 /

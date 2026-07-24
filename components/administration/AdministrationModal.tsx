@@ -80,7 +80,7 @@ export function AdministrationModal({
               borderTopRightRadius: tokens.radii.xl,
               borderBottomLeftRadius: responsive.isMobile ? 0 : tokens.radii.xl,
               borderBottomRightRadius: responsive.isMobile ? 0 : tokens.radii.xl,
-              backgroundColor: colors.surfaceElevated,
+              backgroundColor: colors.modal,
               paddingBottom: responsive.isMobile ? insets.bottom : 0,
             },
             shadows.surface,

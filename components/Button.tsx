@@ -12,7 +12,12 @@ import {
 import { InlineIconLabel, inlineStyles } from "@/components/ui/Inline";
 import { useAppTheme } from "@/providers/ThemeProvider";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "outline"
+  | "ghost"
+  | "danger";
 
 interface ButtonProps extends Omit<PressableProps, "children" | "style"> {
   fullWidth?: boolean;
@@ -41,25 +46,53 @@ export function Button({
   const palette = {
     primary: {
       background: colors.buttonPrimary,
-      border: colors.buttonPrimary,
+      active: colors.buttonPrimaryActive,
+      border: colors.buttonPrimaryBorder,
+      disabled: colors.buttonPrimaryDisabled,
+      disabledForeground: colors.buttonPrimaryDisabledForeground,
       foreground: colors.buttonPrimaryForeground,
+      hover: colors.buttonPrimaryHover,
     },
     secondary: {
-      background: hovered ? colors.accent : colors.buttonSecondary,
-      border: colors.borderStrong,
+      background: colors.buttonSecondary,
+      active: colors.buttonSecondaryActive,
+      border: colors.buttonSecondaryBorder,
+      disabled: colors.buttonSecondaryDisabled,
+      disabledForeground: colors.buttonSecondaryDisabledForeground,
       foreground: colors.buttonSecondaryForeground,
+      hover: colors.buttonSecondaryHover,
+    },
+    outline: {
+      background: colors.buttonOutline,
+      active: colors.buttonOutlineActive,
+      border: colors.buttonOutlineBorder,
+      disabled: colors.buttonSecondaryDisabled,
+      disabledForeground: colors.buttonSecondaryDisabledForeground,
+      foreground: colors.buttonOutlineForeground,
+      hover: colors.buttonOutlineHover,
     },
     ghost: {
-      background: hovered ? colors.accent : "transparent",
-      border: "transparent",
-      foreground: colors.foregroundMuted,
+      background: colors.buttonGhost,
+      active: colors.buttonGhostActive,
+      border: colors.buttonGhostBorder,
+      disabled: colors.buttonGhost,
+      disabledForeground: colors.disabledForeground,
+      foreground: colors.buttonGhostForeground,
+      hover: colors.buttonGhostHover,
     },
     danger: {
-      background: colors.danger,
-      border: colors.danger,
-      foreground: colors.onDanger,
+      background: colors.buttonDanger,
+      active: colors.buttonDangerActive,
+      border: colors.buttonDangerBorder,
+      disabled: colors.buttonDangerDisabled,
+      disabledForeground: colors.buttonDangerDisabledForeground,
+      foreground: colors.buttonDangerForeground,
+      hover: colors.buttonDangerHover,
     },
   }[variant];
+  const contentColor = isDisabled
+    ? palette.disabledForeground
+    : palette.foreground;
 
   return (
     <Pressable
@@ -83,8 +116,14 @@ export function Button({
           borderRadius: tokens.radii.md,
           borderWidth: tokens.borders.thin,
           borderColor: focused ? colors.focusRing : palette.border,
-          backgroundColor: palette.background,
-          opacity: isDisabled ? 0.55 : pressed ? 0.82 : 1,
+          backgroundColor: isDisabled
+            ? palette.disabled
+            : pressed
+              ? palette.active
+              : hovered
+                ? palette.hover
+                : palette.background,
+          opacity: pressed ? 0.88 : 1,
           transform: [{ scale: pressed ? 0.985 : 1 }],
           ...(fullWidth ? { width: "100%" } : null),
         },
@@ -93,12 +132,12 @@ export function Button({
       {...pressableProps}
     >
       {loading ? (
-        <ActivityIndicator color={palette.foreground} size="small" />
+        <ActivityIndicator color={contentColor} size="small" />
       ) : (
         <>
           {icon ? (
             <InlineIconLabel
-              color={palette.foreground}
+              color={contentColor}
               icon={icon}
               label={title}
               labelStyle={{ fontSize: 14, fontWeight: "600", lineHeight: 20 }}
@@ -110,7 +149,7 @@ export function Button({
               style={[
                 inlineStyles.label,
                 {
-                  color: palette.foreground,
+                  color: contentColor,
                   fontSize: 14,
                   fontWeight: "600",
                   lineHeight: 20,

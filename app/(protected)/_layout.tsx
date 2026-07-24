@@ -15,7 +15,7 @@ type WebTransitionStyle = ViewStyle & {
 };
 
 function ProtectedNavigator() {
-  const { colors, tokens } = useAppTheme();
+  const { branding, colors, tokens } = useAppTheme();
   const { drawerWidth, isDesktop, toggleDesktopSidebar } = useAppShell();
   const webTransition: WebTransitionStyle | undefined =
     Platform.OS === "web"
@@ -58,7 +58,7 @@ function ProtectedNavigator() {
           headerShown: true,
           header: ({ navigation }) => (
             <AppHeader
-              title={navigationItem?.label ?? "Workspace"}
+              title={navigationItem?.label ?? branding.shortName}
               onMenuPress={() => {
                 if (isDesktop) {
                   toggleDesktopSidebar();

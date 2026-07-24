@@ -11,6 +11,8 @@ A production-oriented Expo application shell for Android, iOS, and the web. The 
 - React Native Reanimated, Worklets, and Gesture Handler
 - Supabase email/password authentication
 - AsyncStorage for session and device preference persistence
+- Expo Image, Document Picker, File System, and Image Manipulator for
+  cross-platform white-label assets
 - Strict TypeScript and Expo ESLint
 
 ## Application experience
@@ -48,7 +50,8 @@ constants/
   authorization.ts            Typed system-role and permission identifiers
   navigation.ts               Typed application route registry
   theme.ts                    Typed theme contracts and default design tokens
-  theme-presets.ts            Data-only light/dark application preset registry
+  theme-config.ts             Versioned dynamic theme document and validation
+  theme-presets.ts            Optional editable starting-template registry
 context/
   AppShellContext.tsx         Responsive breakpoint and sidebar state
 hooks/                        Platform-aware color and responsive-layout hooks
@@ -59,7 +62,7 @@ lib/
   theme-settings.ts           Theme cache, database, and realtime synchronization
 providers/
   AuthProvider.tsx            Authentication state and profile actions
-  ThemeProvider.tsx           Presets, display mode, CSS vars, and navigation theme
+  ThemeProvider.tsx           Dynamic theme, preview, branding, CSS vars, and navigation theme
 supabase/migrations/          Versioned settings, RBAC schema, triggers, and RLS
 docs/rbac.md                  RBAC model, bootstrap, and extension guide
 docs/theming.md               Theme extension and operations guide
@@ -78,18 +81,21 @@ Authentication is client-side on static web exports. Sensitive authorization mus
 
 ## Theme and UI state
 
-The application ships with Default, Modern, Corporate, and Minimal presets,
-each with complete light and dark palettes. Administrators select the shared
-preset in Settings; it is stored in the Supabase `app_settings` table and
-propagated to active clients over Realtime. Every device independently supports
-System, Light, and Dark display modes with an AsyncStorage preference.
+Administrators can create, edit, duplicate, import/export, version, preview,
+and activate complete white-label themes from Settings. Application names,
+light/dark colors, component states, spacing, shape, elevation, logos, and
+favicon are stored in tenant-ready `application_themes` records. Default,
+Modern, Corporate, and Minimal remain optional editable starting templates.
+Every device independently supports System, Light, and Dark display modes.
 
-The provider restores a validated cached preset before revealing application
-content, reconciles it with the database, and supplies the same semantic tokens
-to React Native components, React Navigation, and web CSS variables. Shared
-responsive metrics consume the active spacing scale. See
+The provider restores a validated cached document before revealing application
+content, reconciles it with Supabase, and supplies the same semantic tokens and
+branding to React Native components, React Navigation, browser metadata, and
+web CSS variables. Shared responsive metrics consume the active spacing scale.
+See
 [the theme architecture guide](docs/theming.md) for the token contract,
-database policy, preset workflow, and future tenant/custom-theme path.
+database/RLS model, asset pipeline, accessibility audit, and tenant extension
+points.
 
 ## Environment
 
@@ -140,9 +146,10 @@ Native release builds should use EAS Build or local native tooling supported by 
 - Expo Router remains the source of truth because it supplies nested native navigation, typed routes, browser URLs, static web output, and deep links from one filesystem hierarchy.
 - React Navigation Drawer is the only added runtime dependency. SDK 54 requires it for Expo Router drawers, and it supplies native swipe gestures and state-preserving navigation.
 - The Account menu uses React Native's existing Modal and Animated primitives. One shared menu owns navigation, profile data, keyboard handling, and logout state; only the web popover and native bottom-sheet presentation differ.
-- Theme presets are configuration objects behind a stable semantic-token
-  contract. Components never branch on a preset ID, so new presets and future
-  tenant overrides do not require component rewrites.
+- Published themes are validated versioned documents behind a stable
+  semantic-token contract. Components never branch on a preset or tenant ID;
+  presets are editable inputs and future tenant resolution does not require
+  component rewrites.
 - Responsive decisions use usable content width after reserved sidebar space and page gutters. Compact-phone density is centralized instead of repeated as one-off platform checks.
 - Icon-and-label controls use one inline layout contract: non-wrapping rows, non-shrinking icon slots, shrinkable text, and single-line truncation remain consistent across native and web targets.
 - Auth context hydrates one validated database authorization snapshot per login,

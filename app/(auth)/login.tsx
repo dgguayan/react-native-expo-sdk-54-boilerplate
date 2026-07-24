@@ -12,7 +12,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
-  const { colors, tokens } = useAppTheme();
+  const { branding, colors, tokens } = useAppTheme();
   const { radii, spacing } = tokens;
   const passwordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState("");
@@ -47,7 +47,7 @@ export default function LoginScreen() {
       footer={
         <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap" }}>
           <Text style={{ color: colors.foregroundMuted, fontSize: 14 }}>
-            New to Workspace?{" "}
+            New to {branding.shortName}?{" "}
           </Text>
           <Link href="/(auth)/register" asChild>
             <Pressable accessibilityRole="link">

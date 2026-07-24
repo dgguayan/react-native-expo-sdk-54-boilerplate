@@ -24,14 +24,51 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
+function mixHex(source: string, target: "#000000" | "#FFFFFF", weight: number) {
+  const sourceValue = Number.parseInt(source.replace("#", ""), 16);
+  const targetValue = Number.parseInt(target.replace("#", ""), 16);
+  if (!Number.isFinite(sourceValue) || source.replace("#", "").length !== 6) {
+    return source;
+  }
+  const channel = (shift: number) =>
+    Math.round(
+      ((sourceValue >> shift) & 255) * (1 - weight) +
+        ((targetValue >> shift) & 255) * weight,
+    )
+      .toString(16)
+      .padStart(2, "0");
+  return `#${channel(16)}${channel(8)}${channel(0)}`.toUpperCase();
+}
+
 function createPalette(
   base: AppColors,
   overrides: Partial<AppColors>,
 ): AppColors {
   const merged = { ...base, ...overrides };
+  const isDark = base === colorPalettes.dark;
+  const hoverTarget = isDark ? "#FFFFFF" : "#000000";
+  const activeTarget = isDark ? "#FFFFFF" : "#000000";
+  const brandForeground = overrides.onBrand ?? merged.onBrand;
 
   return {
     ...merged,
+    card: overrides.card ?? merged.surface,
+    modal: overrides.modal ?? merged.surfaceElevated,
+    table: overrides.table ?? merged.surface,
+    heading: overrides.heading ?? merged.foreground,
+    disabled: overrides.disabled ?? merged.surfaceMuted,
+    disabledForeground:
+      overrides.disabledForeground ?? merged.foregroundSubtle,
+    divider: overrides.divider ?? merged.border,
+    hover: overrides.hover ?? merged.surfaceMuted,
+    active: overrides.active ?? merged.accent,
+    selected: overrides.selected ?? merged.brandSoft,
+    inputForeground: overrides.inputForeground ?? merged.foreground,
+    inputPlaceholder:
+      overrides.inputPlaceholder ?? merged.foregroundSubtle,
+    inputBorder: overrides.inputBorder ?? merged.borderStrong,
+    inputFocus: overrides.inputFocus ?? merged.focusRing,
+    inputDisabled: overrides.inputDisabled ?? merged.surfaceMuted,
     sidebar: overrides.sidebar ?? merged.surface,
     sidebarForeground: overrides.sidebarForeground ?? merged.foreground,
     sidebarMuted: overrides.sidebarMuted ?? merged.foregroundMuted,
@@ -44,11 +81,68 @@ function createPalette(
     navbarBorder: overrides.navbarBorder ?? merged.border,
     buttonPrimary: overrides.buttonPrimary ?? merged.brand,
     buttonPrimaryForeground:
-      overrides.buttonPrimaryForeground ?? merged.onBrand,
+      overrides.buttonPrimaryForeground ?? brandForeground,
+    buttonPrimaryBorder: overrides.buttonPrimaryBorder ?? merged.brand,
+    buttonPrimaryHover:
+      overrides.buttonPrimaryHover ??
+      mixHex(merged.brand, hoverTarget, isDark ? 0.16 : 0.12),
+    buttonPrimaryActive:
+      overrides.buttonPrimaryActive ??
+      mixHex(merged.brand, activeTarget, isDark ? 0.26 : 0.22),
+    buttonPrimaryDisabled:
+      overrides.buttonPrimaryDisabled ??
+      mixHex(merged.brand, merged.background === "#FFFFFF" ? "#FFFFFF" : isDark ? "#000000" : "#FFFFFF", 0.58),
+    buttonPrimaryDisabledForeground:
+      overrides.buttonPrimaryDisabledForeground ?? brandForeground,
     buttonSecondary: overrides.buttonSecondary ?? merged.surface,
     buttonSecondaryForeground:
       overrides.buttonSecondaryForeground ?? merged.foreground,
+    buttonSecondaryBorder:
+      overrides.buttonSecondaryBorder ?? merged.borderStrong,
+    buttonSecondaryHover:
+      overrides.buttonSecondaryHover ?? merged.surfaceMuted,
+    buttonSecondaryActive:
+      overrides.buttonSecondaryActive ?? merged.accent,
+    buttonSecondaryDisabled:
+      overrides.buttonSecondaryDisabled ?? merged.surfaceMuted,
+    buttonSecondaryDisabledForeground:
+      overrides.buttonSecondaryDisabledForeground ?? merged.foregroundSubtle,
+    buttonOutline: overrides.buttonOutline ?? "transparent",
+    buttonOutlineForeground:
+      overrides.buttonOutlineForeground ?? merged.foreground,
+    buttonOutlineBorder:
+      overrides.buttonOutlineBorder ?? merged.borderStrong,
+    buttonOutlineHover:
+      overrides.buttonOutlineHover ?? merged.surfaceMuted,
+    buttonOutlineActive: overrides.buttonOutlineActive ?? merged.accent,
+    buttonGhost: overrides.buttonGhost ?? "transparent",
+    buttonGhostForeground:
+      overrides.buttonGhostForeground ?? merged.foregroundMuted,
+    buttonGhostBorder: overrides.buttonGhostBorder ?? "transparent",
+    buttonGhostHover: overrides.buttonGhostHover ?? merged.surfaceMuted,
+    buttonGhostActive: overrides.buttonGhostActive ?? merged.accent,
+    buttonDanger: overrides.buttonDanger ?? merged.danger,
+    buttonDangerForeground:
+      overrides.buttonDangerForeground ?? merged.onDanger,
+    buttonDangerBorder: overrides.buttonDangerBorder ?? merged.danger,
+    buttonDangerHover:
+      overrides.buttonDangerHover ??
+      mixHex(merged.danger, hoverTarget, isDark ? 0.16 : 0.12),
+    buttonDangerActive:
+      overrides.buttonDangerActive ??
+      mixHex(merged.danger, activeTarget, isDark ? 0.26 : 0.22),
+    buttonDangerDisabled:
+      overrides.buttonDangerDisabled ??
+      mixHex(merged.danger, isDark ? "#000000" : "#FFFFFF", 0.58),
+    buttonDangerDisabledForeground:
+      overrides.buttonDangerDisabledForeground ?? merged.onDanger,
     link: overrides.link ?? merged.brand,
+    linkHover:
+      overrides.linkHover ??
+      mixHex(merged.brand, hoverTarget, isDark ? 0.22 : 0.18),
+    controlBorder: overrides.controlBorder ?? merged.foregroundSubtle,
+    controlActive: overrides.controlActive ?? merged.brand,
+    controlInactive: overrides.controlInactive ?? merged.borderStrong,
     selection: overrides.selection ?? withAlpha(merged.brand, 0.22),
   };
 }

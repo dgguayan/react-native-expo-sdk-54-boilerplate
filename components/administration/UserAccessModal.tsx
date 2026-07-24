@@ -205,7 +205,7 @@ export function UserAccessModal({
                     gap: tokens.spacing.sm,
                     borderWidth: tokens.borders.thin,
                     borderColor: selected
-                      ? colors.brand
+                      ? colors.controlActive
                       : colors.border,
                     borderRadius: tokens.radii.md,
                     backgroundColor: selected
@@ -227,11 +227,11 @@ export function UserAccessModal({
                       justifyContent: "center",
                       borderWidth: tokens.borders.thin,
                       borderColor: selected
-                        ? colors.brand
-                        : colors.borderStrong,
+                        ? colors.controlActive
+                        : colors.controlBorder,
                       borderRadius: tokens.radii.sm,
                       backgroundColor: selected
-                        ? colors.brand
+                        ? colors.controlActive
                         : colors.input,
                     }}
                   >

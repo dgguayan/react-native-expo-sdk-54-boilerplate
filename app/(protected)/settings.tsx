@@ -90,10 +90,13 @@ function PreferenceRow({
       </View>
       <Switch
         accessibilityLabel={label}
-        ios_backgroundColor={colors.borderStrong}
+        ios_backgroundColor={colors.controlInactive}
         onValueChange={onValueChange}
         thumbColor={colors.controlThumb}
-        trackColor={{ false: colors.borderStrong, true: colors.brand }}
+        trackColor={{
+          false: colors.controlInactive,
+          true: colors.controlActive,
+        }}
         value={value}
       />
     </View>
@@ -149,8 +152,8 @@ export default function SettingsScreen() {
       <View style={{ gap: responsive.sectionGap }}>
         <RequirePermission permission={PERMISSIONS.viewTheme}>
           <SettingsSection
-            title="Theme settings"
-            description="Select the shared application design and your personal display mode."
+            title="Theme & branding management"
+            description="Create, preview, version, and publish the application's white-label identity."
           >
             <ThemeSettings />
           </SettingsSection>

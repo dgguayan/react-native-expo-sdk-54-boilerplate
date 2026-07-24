@@ -25,7 +25,7 @@ export function Card({
           borderRadius: tokens.radii.lg,
           borderWidth: tokens.borders.thin,
           borderColor: colors.border,
-          backgroundColor: colors.surface,
+          backgroundColor: colors.card,
           padding: padded ? responsive.cardPadding : 0,
         },
         shadows.surface,

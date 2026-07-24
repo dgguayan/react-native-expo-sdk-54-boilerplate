@@ -12,6 +12,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,47 +20,76 @@ import {
 import { AppState, Platform } from "react-native";
 
 import {
+  type ApplicationThemeRecord,
+  type ThemeBranding,
+  type ThemeConfiguration,
+  createThemeConfiguration,
+  normalizeThemeConfiguration,
+} from "@/constants/theme-config";
+import {
   type AppColors,
   type AppThemeTokens,
   type ResolvedTheme,
   type ThemeMode,
   surfaceShadow,
 } from "@/constants/theme";
-import {
-  DEFAULT_THEME_PRESET_ID,
-  themePresets,
-  type ThemePresetId,
-} from "@/constants/theme-presets";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
-  fetchApplicationThemePreset,
-  getCachedThemePreset,
+  activateApplicationTheme,
+  fetchApplicationTheme,
+  getCachedApplicationTheme,
   initialThemeSyncState,
-  saveApplicationThemePreset,
+  saveApplicationTheme,
   subscribeToApplicationTheme,
   syncingThemeState,
+  type ThemeSaveInput,
+  type ThemeSaveResult,
   type ThemeSyncState,
 } from "@/lib/theme-settings";
 
-const THEME_STORAGE_KEY = "app-theme-preference";
+const THEME_MODE_STORAGE_KEY = "app-theme-preference";
 const THEME_SYNC_RETRY_BASE_MS = 1_500;
 const THEME_SYNC_RETRY_MAX_MS = 60_000;
 const THEME_SYNC_MAX_AUTOMATIC_RETRIES = 6;
+const useThemeApplicationEffect =
+  Platform.OS === "web" && typeof window !== "undefined"
+    ? useLayoutEffect
+    : useEffect;
+
+function localThemeRecord(): ApplicationThemeRecord {
+  return {
+    basedOnPresetId: "default",
+    configuration: createThemeConfiguration(),
+    createdAt: new Date(0).toISOString(),
+    description: "Local fallback theme",
+    id: null,
+    isActive: true,
+    isSystem: false,
+    name: "Application theme",
+    slug: "application-theme",
+    tenantKey: "global",
+    updatedAt: new Date(0).toISOString(),
+    version: 1,
+  };
+}
 
 export interface AppThemeContextValue {
-  activePresetId: ThemePresetId;
+  activeTheme: ApplicationThemeRecord;
+  activateTheme: (themeId: string) => Promise<{ error: string | null }>;
+  branding: ThemeBranding;
   colors: AppColors;
+  configuration: ThemeConfiguration;
+  isPreviewing: boolean;
   isReady: boolean;
   mode: ThemeMode;
+  previewTheme: (configuration: ThemeConfiguration | null) => void;
   resolvedTheme: ResolvedTheme;
-  savePreset: (
-    presetId: ThemePresetId,
-  ) => Promise<{ error: string | null }>;
+  retryThemeSync: () => void;
+  saveTheme: (input: ThemeSaveInput) => Promise<ThemeSaveResult>;
   setMode: (mode: ThemeMode) => void;
   shadows: {
     surface: ReturnType<typeof surfaceShadow>;
   };
-  retryThemeSync: () => void;
   syncState: ThemeSyncState;
   tokens: AppThemeTokens;
   toggleTheme: () => void;
@@ -72,7 +102,6 @@ function createNavigationTheme(
   colors: AppColors,
 ): NavigationTheme {
   const baseTheme = resolvedTheme === "dark" ? DarkTheme : DefaultTheme;
-
   return {
     ...baseTheme,
     colors: {
@@ -87,18 +116,62 @@ function createNavigationTheme(
   };
 }
 
+function applyWebMetadata(
+  branding: ThemeBranding,
+  colors: AppColors,
+  resolvedTheme: ResolvedTheme,
+): void {
+  if (Platform.OS !== "web" || typeof document === "undefined") return;
+
+  document.title = branding.websiteName;
+  const updateMeta = (name: string, content: string) => {
+    let element = document.querySelector<HTMLMetaElement>(
+      `meta[name="${name}"]`,
+    );
+    if (!element) {
+      element = document.createElement("meta");
+      element.name = name;
+      document.head.appendChild(element);
+    }
+    element.content = content;
+  };
+  updateMeta("application-name", branding.appName);
+  updateMeta("apple-mobile-web-app-title", branding.shortName);
+  if (branding.tagline) updateMeta("description", branding.tagline);
+  updateMeta("theme-color", colors.navbar);
+
+  let favicon = document.querySelector<HTMLLinkElement>(
+    'link[rel~="icon"][data-dynamic-branding="true"]',
+  );
+  if (branding.faviconUrl) {
+    if (!favicon) {
+      favicon = document.createElement("link");
+      favicon.rel = "icon";
+      favicon.dataset.dynamicBranding = "true";
+      document.head.appendChild(favicon);
+    }
+    favicon.href = branding.faviconUrl;
+  } else {
+    favicon?.remove();
+  }
+
+  document.documentElement.style.colorScheme = resolvedTheme;
+}
+
 export function AppThemeProvider({ children }: PropsWithChildren) {
   const systemTheme = useColorScheme() ?? "light";
   const [mode, setModeState] = useState<ThemeMode>("system");
-  const [activePresetId, setActivePresetId] = useState<ThemePresetId>(
-    DEFAULT_THEME_PRESET_ID,
-  );
+  const [activeTheme, setActiveTheme] =
+    useState<ApplicationThemeRecord>(localThemeRecord);
+  const [previewConfiguration, setPreviewConfiguration] =
+    useState<ThemeConfiguration | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [syncState, setSyncState] = useState<ThemeSyncState>(
     initialThemeSyncState,
   );
   const [syncRevision, setSyncRevision] = useState(0);
   const hasCompletedInitialSync = useRef(false);
+
   const updateSyncState = useCallback((nextState: ThemeSyncState) => {
     setSyncState((currentState) =>
       currentState.status === nextState.status &&
@@ -110,15 +183,13 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
-
+    let mounted = true;
     Promise.allSettled([
-      AsyncStorage.getItem(THEME_STORAGE_KEY),
-      getCachedThemePreset(),
+      AsyncStorage.getItem(THEME_MODE_STORAGE_KEY),
+      getCachedApplicationTheme(),
     ])
-      .then(([storedModeResult, cachedPresetResult]) => {
-        if (!isMounted) return;
-
+      .then(([storedModeResult, cachedThemeResult]) => {
+        if (!mounted) return;
         const storedMode =
           storedModeResult.status === "fulfilled"
             ? storedModeResult.value
@@ -130,40 +201,43 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
         ) {
           setModeState(storedMode);
         } else if (storedMode) {
+          AsyncStorage.removeItem(THEME_MODE_STORAGE_KEY).catch(
+            () => undefined,
+          );
           if (__DEV__) {
             console.warn("[theme] Discarded an invalid display mode.", {
               storedMode,
             });
           }
-          AsyncStorage.removeItem(THEME_STORAGE_KEY).catch(() => undefined);
-        }
-        if (cachedPresetResult.status === "fulfilled") {
-          setActivePresetId(cachedPresetResult.value);
         }
 
-        if (__DEV__ && storedModeResult.status === "rejected") {
-          console.warn("[theme] Failed to restore the display mode.", {
+        if (cachedThemeResult.status === "fulfilled") {
+          setActiveTheme(cachedThemeResult.value);
+        } else if (__DEV__) {
+          console.warn("[theme] Failed to restore the cached theme.", {
             message:
-              storedModeResult.reason instanceof Error
-                ? storedModeResult.reason.message
-                : String(storedModeResult.reason),
+              cachedThemeResult.reason instanceof Error
+                ? cachedThemeResult.reason.message
+                : String(cachedThemeResult.reason),
           });
         }
       })
       .finally(() => {
-        if (isMounted) setIsReady(true);
+        if (mounted) setIsReady(true);
       });
 
     return () => {
-      isMounted = false;
+      mounted = false;
     };
   }, []);
 
   const resolvedTheme: ResolvedTheme =
     mode === "system" ? systemTheme : mode;
-  const preset = themePresets[activePresetId];
-  const colors = preset.colors[resolvedTheme];
-  const tokens = preset.tokens;
+  const configuration =
+    previewConfiguration ?? activeTheme.configuration;
+  const colors = configuration.colors[resolvedTheme];
+  const tokens = configuration.tokens;
+  const branding = configuration.branding;
 
   const retryThemeSync = useCallback(() => {
     setSyncRevision((revision) => revision + 1);
@@ -172,9 +246,6 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (!isReady) return;
 
-    // Transient failures use capped exponential backoff. Schema and policy
-    // failures are intentionally not polled; they resume on app focus, browser
-    // connectivity, or the explicit retry action in Theme Settings.
     let cancelled = false;
     let inFlight = false;
     let retryAttempt = 0;
@@ -196,11 +267,10 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
       }
 
       try {
-        const result = await fetchApplicationThemePreset();
+        const result = await fetchApplicationTheme();
         if (cancelled) return;
-
         hasCompletedInitialSync.current = true;
-        setActivePresetId(result.presetId);
+        setActiveTheme(result.theme);
         updateSyncState(result.syncState);
 
         if (
@@ -220,11 +290,10 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
         }
       } catch (error: unknown) {
         if (cancelled) return;
-
         hasCompletedInitialSync.current = true;
         updateSyncState({
           message:
-            "Theme synchronization failed unexpectedly. The cached theme remains active while the application retries.",
+            "Theme synchronization failed unexpectedly. The validated cached theme remains active while the application retries.",
           retryable: true,
           status: "error",
         });
@@ -233,7 +302,6 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
             message: error instanceof Error ? error.message : String(error),
           });
         }
-
         if (retryAttempt < THEME_SYNC_MAX_AUTOMATIC_RETRIES) {
           const delay = Math.min(
             THEME_SYNC_RETRY_BASE_MS * 2 ** retryAttempt,
@@ -256,7 +324,6 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
     };
 
     void synchronize(true);
-
     const appStateSubscription =
       Platform.OS === "web"
         ? null
@@ -286,8 +353,8 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
     if (!isReady || !canSubscribe) return;
 
     return subscribeToApplicationTheme(
-      (presetId) => {
-        setActivePresetId(presetId);
+      (theme) => {
+        setActiveTheme(theme);
         updateSyncState({
           message: null,
           retryable: false,
@@ -305,21 +372,20 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
         retryThemeSync();
       },
     );
-  }, [
-    isReady,
-    retryThemeSync,
-    syncState.status,
-    updateSyncState,
-  ]);
+  }, [isReady, retryThemeSync, syncState.status, updateSyncState]);
 
-  useEffect(() => {
+  useThemeApplicationEffect(() => {
     if (Platform.OS === "web" && typeof document !== "undefined") {
       const root = document.documentElement;
-      root.dataset.theme = activePresetId;
+      root.dataset.theme = activeTheme.slug;
       root.dataset.colorMode = resolvedTheme;
+      root.dataset.themePreview = previewConfiguration ? "true" : "false";
       Object.entries(colors).forEach(([name, value]) => {
         root.style.setProperty(
-          `--color-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
+          `--color-${name.replace(
+            /[A-Z]/g,
+            (letter) => `-${letter.toLowerCase()}`,
+          )}`,
           value,
         );
       });
@@ -329,20 +395,33 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
       Object.entries(tokens.radii).forEach(([name, value]) => {
         root.style.setProperty(`--radius-${name}`, `${value}px`);
       });
-      root.style.setProperty("--font-sans", tokens.typography.family ?? "system-ui");
-      root.style.setProperty("--font-mono", tokens.typography.mono ?? "monospace");
-      document.documentElement.style.colorScheme = resolvedTheme;
+      root.style.setProperty(
+        "--font-sans",
+        tokens.typography.family ?? "system-ui",
+      );
+      root.style.setProperty(
+        "--font-mono",
+        tokens.typography.mono ?? "monospace",
+      );
       document.body.style.backgroundColor = colors.background;
       document.body.style.color = colors.foreground;
+      applyWebMetadata(branding, colors, resolvedTheme);
       return;
     }
 
     SystemUI.setBackgroundColorAsync(colors.background).catch(() => undefined);
-  }, [activePresetId, colors, resolvedTheme, tokens]);
+  }, [
+    activeTheme.slug,
+    branding,
+    colors,
+    previewConfiguration,
+    resolvedTheme,
+    tokens,
+  ]);
 
   const setMode = useCallback((nextMode: ThemeMode) => {
     setModeState(nextMode);
-    AsyncStorage.setItem(THEME_STORAGE_KEY, nextMode).catch(
+    AsyncStorage.setItem(THEME_MODE_STORAGE_KEY, nextMode).catch(
       (error: unknown) => {
         if (__DEV__) {
           console.warn("[theme] Failed to persist the display mode.", {
@@ -357,16 +436,44 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
     setMode(resolvedTheme === "dark" ? "light" : "dark");
   }, [resolvedTheme, setMode]);
 
-  const savePreset = useCallback(async (presetId: ThemePresetId) => {
-    const result = await saveApplicationThemePreset(presetId);
-    updateSyncState(result.syncState);
-    if (result.error) {
-      return result;
-    }
+  const previewTheme = useCallback(
+    (nextConfiguration: ThemeConfiguration | null) => {
+      setPreviewConfiguration(
+        nextConfiguration
+          ? normalizeThemeConfiguration(nextConfiguration)
+          : null,
+      );
+    },
+    [],
+  );
 
-    setActivePresetId(presetId);
-    return result;
-  }, [updateSyncState]);
+  const saveTheme = useCallback(
+    async (input: ThemeSaveInput): Promise<ThemeSaveResult> => {
+      const result = await saveApplicationTheme(input);
+      if (result.syncState.status !== "conflict") {
+        updateSyncState(result.syncState);
+      }
+      if (result.theme?.isActive) {
+        setActiveTheme(result.theme);
+        setPreviewConfiguration(null);
+      }
+      return result;
+    },
+    [updateSyncState],
+  );
+
+  const activateTheme = useCallback(
+    async (themeId: string) => {
+      const result = await activateApplicationTheme(themeId);
+      if (result.error) return result;
+      const synchronized = await fetchApplicationTheme();
+      setActiveTheme(synchronized.theme);
+      setPreviewConfiguration(null);
+      updateSyncState(synchronized.syncState);
+      return { error: synchronized.syncState.message };
+    },
+    [updateSyncState],
+  );
 
   const shadows = useMemo(
     () => ({
@@ -374,16 +481,24 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
     }),
     [colors.shadow, resolvedTheme, tokens.shadows],
   );
-
+  const navigationTheme = useMemo(
+    () => createNavigationTheme(resolvedTheme, colors),
+    [colors, resolvedTheme],
+  );
   const value = useMemo<AppThemeContextValue>(
     () => ({
-      activePresetId,
+      activeTheme,
+      activateTheme,
+      branding,
       colors,
+      configuration,
+      isPreviewing: previewConfiguration !== null,
       isReady,
       mode,
+      previewTheme,
       resolvedTheme,
       retryThemeSync,
-      savePreset,
+      saveTheme,
       setMode,
       shadows,
       syncState,
@@ -391,23 +506,24 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
       toggleTheme,
     }),
     [
-      activePresetId,
+      activeTheme,
+      activateTheme,
+      branding,
       colors,
+      configuration,
       isReady,
       mode,
+      previewConfiguration,
+      previewTheme,
       resolvedTheme,
       retryThemeSync,
-      savePreset,
+      saveTheme,
       setMode,
       shadows,
       syncState,
       tokens,
       toggleTheme,
     ],
-  );
-  const navigationTheme = useMemo(
-    () => createNavigationTheme(resolvedTheme, colors),
-    [colors, resolvedTheme],
   );
 
   return (
@@ -421,11 +537,9 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
 
 export function useAppTheme(): AppThemeContextValue {
   const context = useContext(AppThemeContext);
-
   if (!context) {
     throw new Error("useAppTheme must be used within AppThemeProvider");
   }
-
   return context;
 }
 
