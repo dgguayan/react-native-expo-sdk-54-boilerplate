@@ -18,9 +18,13 @@ import {
   InlineIconLabel,
   inlineStyles,
 } from "@/components/ui/Inline";
-import { mainNavigation, type NavigationItem } from "@/constants/navigation";
+import {
+  navigationSections,
+  type NavigationItem,
+} from "@/constants/navigation";
 import { useAppShell } from "@/context/AppShellContext";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
+import { useAuth } from "@/providers/AuthProvider";
 import { useAppTheme } from "@/providers/ThemeProvider";
 
 type InteractiveViewStyle = ViewStyle & {
@@ -171,6 +175,7 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { colors, tokens } = useAppTheme();
+  const { canAccessPage } = useAuth();
   const { desktopCollapsed, isDesktop } = useAppShell();
   const responsive = useResponsiveLayout();
   const collapsed = isDesktop && desktopCollapsed;
@@ -186,6 +191,16 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
 
   const isActive = (item: NavigationItem) =>
     pathname === `/${item.name}` || pathname.startsWith(`/${item.name}/`);
+  const visibleSections = navigationSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter(
+        (item) =>
+          !item.requiredPermission ||
+          canAccessPage(item.requiredPermission),
+      ),
+    }))
+    .filter((section) => section.items.length > 0);
 
   return (
     <SafeAreaView
@@ -224,32 +239,42 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
         }}
         showsVerticalScrollIndicator={false}
       >
-        {!collapsed ? (
-          <Text
+        {visibleSections.map((section, sectionIndex) => (
+          <View
+            key={section.label}
             style={{
-              marginBottom: tokens.spacing.sm,
-              paddingHorizontal:
-                responsive.isPhone && !responsive.isCompact
-                  ? tokens.spacing.md
-                  : tokens.spacing.sm,
-              color: colors.sidebarMuted,
-              fontSize: 11,
-              fontWeight: "600",
-              letterSpacing: 0.8,
-              textTransform: "uppercase",
+              gap: tokens.spacing.xs,
+              marginTop: sectionIndex === 0 ? 0 : tokens.spacing.md,
             }}
           >
-            Platform
-          </Text>
-        ) : null}
-        {mainNavigation.map((item) => (
-          <NavigationRow
-            key={item.name}
-            collapsed={collapsed}
-            isActive={isActive(item)}
-            item={item}
-            onPress={() => navigate(item)}
-          />
+            {!collapsed ? (
+              <Text
+                style={{
+                  marginBottom: tokens.spacing.sm,
+                  paddingHorizontal:
+                    responsive.isPhone && !responsive.isCompact
+                      ? tokens.spacing.md
+                      : tokens.spacing.sm,
+                  color: colors.sidebarMuted,
+                  fontSize: 11,
+                  fontWeight: "600",
+                  letterSpacing: 0.8,
+                  textTransform: "uppercase",
+                }}
+              >
+                {section.label}
+              </Text>
+            ) : null}
+            {section.items.map((item) => (
+              <NavigationRow
+                key={item.name}
+                collapsed={collapsed}
+                isActive={isActive(item)}
+                item={item}
+                onPress={() => navigate(item)}
+              />
+            ))}
+          </View>
         ))}
       </ScrollView>
 

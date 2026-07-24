@@ -7,6 +7,10 @@ export interface AuthContextType {
   authorizationError: string | null;
   authorizationLoading: boolean;
   can: (permission: string) => boolean;
+  canAccessPage: (permission: string) => boolean;
+  hasAllPermissions: (permissions: readonly string[]) => boolean;
+  hasAnyPermission: (permissions: readonly string[]) => boolean;
+  hasPermission: (permission: string) => boolean;
   hasRole: (role: string) => boolean;
   isAdmin: boolean;
   primaryRole: string | null;

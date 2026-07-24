@@ -106,7 +106,7 @@ function classifySyncError(error: ErrorLike): ThemeSyncState {
   ) {
     return {
       message:
-        "Supabase denied access to theme settings. Verify the app_settings RLS policies and the user's Admin role assignment.",
+        "Supabase denied access to theme settings. Verify the app_settings RLS policies and the user's theme.edit permission.",
       retryable: false,
       status: "forbidden",
     };

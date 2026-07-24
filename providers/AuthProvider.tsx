@@ -12,12 +12,14 @@ import {
 
 import {
   can as authorizationCan,
+  hasAllPermissions as authorizationHasAllPermissions,
+  hasAnyPermission as authorizationHasAnyPermission,
   hasRole as authorizationHasRole,
   loadCurrentAuthorization,
 } from "@/lib/authorization";
 import {
   EMPTY_AUTHORIZATION,
-  SYSTEM_ROLES,
+  PERMISSIONS,
 } from "@/constants/authorization";
 import { supabase } from "@/lib/supabase";
 import type { AuthContextType } from "@/types";
@@ -40,6 +42,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     promise: ReturnType<typeof loadCurrentAuthorization>;
     userId: string;
   } | null>(null);
+  const authorizationRealtimeTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const resetAuthorization = useCallback(() => {
     authorizationUserIdRef.current = null;
@@ -56,7 +60,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setAuthorizationLoading(true);
 
       let request = authorizationRequestRef.current;
-      if (force || !request || request.userId !== userId) {
+      if (!request || request.userId !== userId) {
         request = {
           promise: loadCurrentAuthorization(initialize),
           userId,
@@ -212,7 +216,66 @@ export function AuthProvider({ children }: PropsWithChildren) {
     (permission: string) => authorizationCan(authorization, permission),
     [authorization],
   );
-  const isAdmin = hasRole(SYSTEM_ROLES.admin);
+  const hasAnyPermission = useCallback(
+    (permissions: readonly string[]) =>
+      authorizationHasAnyPermission(authorization, permissions),
+    [authorization],
+  );
+  const hasAllPermissions = useCallback(
+    (permissions: readonly string[]) =>
+      authorizationHasAllPermissions(authorization, permissions),
+    [authorization],
+  );
+  const isAdmin = hasAnyPermission([
+    PERMISSIONS.editRoles,
+    PERMISSIONS.assignUserRoles,
+  ]);
+
+  const scheduleAuthorizationRefresh = useCallback(() => {
+    if (authorizationRealtimeTimerRef.current) {
+      clearTimeout(authorizationRealtimeTimerRef.current);
+    }
+    authorizationRealtimeTimerRef.current = setTimeout(() => {
+      authorizationRealtimeTimerRef.current = null;
+      void refreshAuthorization();
+    }, 120);
+  }, [refreshAuthorization]);
+
+  useEffect(() => {
+    const userId = user?.id;
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(`authorization-changes:${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_roles",
+          filter: `user_id=eq.${userId}`,
+        },
+        scheduleAuthorizationRefresh,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "role_permissions",
+        },
+        scheduleAuthorizationRefresh,
+      )
+      .subscribe();
+
+    return () => {
+      if (authorizationRealtimeTimerRef.current) {
+        clearTimeout(authorizationRealtimeTimerRef.current);
+        authorizationRealtimeTimerRef.current = null;
+      }
+      supabase.removeChannel(channel).catch(() => undefined);
+    };
+  }, [scheduleAuthorizationRefresh, user?.id]);
 
   const value = useMemo<AuthContextType>(
     () => ({
@@ -220,6 +283,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       authorizationError,
       authorizationLoading,
       can,
+      canAccessPage: can,
+      hasAllPermissions,
+      hasAnyPermission,
+      hasPermission: can,
       hasRole,
       isAdmin,
       session,
@@ -237,6 +304,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       authorizationError,
       authorizationLoading,
       can,
+      hasAllPermissions,
+      hasAnyPermission,
       hasRole,
       isAdmin,
       loading,

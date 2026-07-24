@@ -23,6 +23,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Inline, InlineIcon, inlineStyles } from "@/components/ui/Inline";
+import { PERMISSIONS } from "@/constants/authorization";
 import { profileNavigation, settingsNavigation } from "@/constants/navigation";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { getRoleLabel } from "@/lib/authorization";
@@ -221,7 +222,7 @@ function AccountMenuContent({
   onProfile,
   onSettings,
 }: AccountMenuContentProps) {
-  const { primaryRole, user } = useAuth();
+  const { canAccessPage, primaryRole, user } = useAuth();
   const { colors, tokens } = useAppTheme();
   const { radii, spacing } = tokens;
   const responsive = useResponsiveLayout();
@@ -356,20 +357,24 @@ function AccountMenuContent({
       />
 
       <View style={{ gap: 2, padding: spacing.xs }}>
-        <AccountMenuItem
-          description="Personal Details"
-          icon="person-outline"
-          label="Profile"
-          nativeID={PROFILE_ITEM_ID}
-          onPress={onProfile}
-        />
-        <AccountMenuItem
-          description="Preferences & Configuration"
-          icon="settings-outline"
-          label="Settings"
-          nativeID={SETTINGS_ITEM_ID}
-          onPress={onSettings}
-        />
+        {canAccessPage(PERMISSIONS.viewProfile) ? (
+          <AccountMenuItem
+            description="Personal Details"
+            icon="person-outline"
+            label="Profile"
+            nativeID={PROFILE_ITEM_ID}
+            onPress={onProfile}
+          />
+        ) : null}
+        {canAccessPage(PERMISSIONS.viewSettings) ? (
+          <AccountMenuItem
+            description="Preferences & Configuration"
+            icon="settings-outline"
+            label="Settings"
+            nativeID={SETTINGS_ITEM_ID}
+            onPress={onSettings}
+          />
+        ) : null}
         <View
           style={{
             height: tokens.borders.thin,

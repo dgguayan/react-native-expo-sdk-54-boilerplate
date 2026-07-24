@@ -2,11 +2,13 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { StateView } from "@/components/feedback/StateView";
+import { PermissionScreen } from "@/components/auth/PermissionScreen";
 import { Screen } from "@/components/layout/Screen";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { InlineIconLabel, inlineStyles } from "@/components/ui/Inline";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { PERMISSIONS } from "@/constants/authorization";
 import { useAppShell } from "@/context/AppShellContext";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { useAppTheme } from "@/providers/ThemeProvider";
@@ -46,7 +48,8 @@ export default function TeamsScreen() {
       : spacing.lg;
 
   return (
-    <Screen
+    <PermissionScreen permission={PERMISSIONS.viewTeams}>
+      <Screen
       title="Teams"
       description="Understand who has access and how responsibilities are distributed."
       action={<Badge label="6 members" tone="brand" />}
@@ -172,6 +175,7 @@ export default function TeamsScreen() {
           ))}
         </Card>
       )}
-    </Screen>
+      </Screen>
+    </PermissionScreen>
   );
 }

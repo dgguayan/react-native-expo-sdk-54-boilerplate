@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Text, View, type DimensionValue } from "react-native";
 
 import { Button } from "@/components/Button";
+import { PermissionScreen } from "@/components/auth/PermissionScreen";
 import { StateView } from "@/components/feedback/StateView";
 import { Screen } from "@/components/layout/Screen";
 import { Badge } from "@/components/ui/Badge";
@@ -11,6 +12,7 @@ import { Input } from "@/components/Input";
 import { InlineIconLabel, inlineStyles } from "@/components/ui/Inline";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { PERMISSIONS } from "@/constants/authorization";
 import { useAppShell } from "@/context/AppShellContext";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { useAppTheme } from "@/providers/ThemeProvider";
@@ -66,7 +68,8 @@ export default function ProjectsScreen() {
   };
 
   return (
-    <Screen
+    <PermissionScreen permission={PERMISSIONS.viewProjects}>
+      <Screen
       title="Projects"
       description="Track priorities, ownership, and delivery health across the workspace."
       action={<Badge label={`${projectData.length} projects`} tone="neutral" />}
@@ -219,6 +222,7 @@ export default function ProjectsScreen() {
           ))}
         </View>
       )}
-    </Screen>
+      </Screen>
+    </PermissionScreen>
   );
 }

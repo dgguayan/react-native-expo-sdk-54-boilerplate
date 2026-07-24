@@ -3,12 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 
 import { UserAvatar } from "@/components/account/UserAvatar";
+import { PermissionScreen } from "@/components/auth/PermissionScreen";
+import { RequirePermission } from "@/components/auth/RequireRole";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
 import { Screen } from "@/components/layout/Screen";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Inline, inlineStyles } from "@/components/ui/Inline";
+import { PERMISSIONS } from "@/constants/authorization";
 import { useAppShell } from "@/context/AppShellContext";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { getRoleLabel } from "@/lib/authorization";
@@ -84,7 +87,8 @@ function DetailRow({
 export default function ProfileScreen() {
   const { colors, tokens } = useAppTheme();
   const { spacing } = tokens;
-  const { primaryRole, updateProfile, user } = useAuth();
+  const { can, primaryRole, updateProfile, user } = useAuth();
+  const canEditProfile = can(PERMISSIONS.editProfile);
   const { drawerWidth, isDesktop } = useAppShell();
   const responsive = useResponsiveLayout(isDesktop ? drawerWidth : 0);
   const [fullName, setFullName] = useState(() => getUserDisplayName(user));
@@ -131,7 +135,8 @@ export default function ProfileScreen() {
   };
 
   return (
-    <Screen
+    <PermissionScreen permission={PERMISSIONS.viewProfile}>
+      <Screen
       title="Profile"
       description="Manage the personal details shown throughout your workspace."
       action={saved ? <Badge label="Profile saved" tone="success" /> : null}
@@ -244,6 +249,7 @@ export default function ProfileScreen() {
             <Input
               autoCapitalize="words"
               autoComplete="name"
+              editable={canEditProfile}
               error={error ?? undefined}
               icon="person-outline"
               label="Full name"
@@ -282,15 +288,18 @@ export default function ProfileScreen() {
                 Changes saved
               </Text>
             ) : null}
-            <Button
-              icon="checkmark-outline"
-              loading={saving}
-              onPress={handleSave}
-              title="Save changes"
-            />
+            <RequirePermission permission={PERMISSIONS.editProfile}>
+              <Button
+                icon="checkmark-outline"
+                loading={saving}
+                onPress={handleSave}
+                title="Save changes"
+              />
+            </RequirePermission>
           </View>
         </Card>
       </View>
-    </Screen>
+      </Screen>
+    </PermissionScreen>
   );
 }

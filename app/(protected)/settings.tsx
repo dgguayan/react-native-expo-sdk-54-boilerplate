@@ -3,9 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { Switch, Text, View } from "react-native";
 
 import { Screen } from "@/components/layout/Screen";
+import { PermissionScreen } from "@/components/auth/PermissionScreen";
+import { RequirePermission } from "@/components/auth/RequireRole";
 import { ThemeSettings } from "@/components/settings/ThemeSettings";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { PERMISSIONS } from "@/constants/authorization";
 import { useAppShell } from "@/context/AppShellContext";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { useAuth } from "@/providers/AuthProvider";
@@ -136,19 +139,22 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Screen
+    <PermissionScreen permission={PERMISSIONS.viewSettings}>
+      <Screen
       title="Settings"
       description="Manage appearance, device preferences, and account details."
       action={saved ? <Badge label="Saved" tone="success" /> : null}
       contentStyle={{ maxWidth: 960 }}
     >
       <View style={{ gap: responsive.sectionGap }}>
-        <SettingsSection
-          title="Theme settings"
-          description="Select the shared application design and your personal display mode."
-        >
-          <ThemeSettings />
-        </SettingsSection>
+        <RequirePermission permission={PERMISSIONS.viewTheme}>
+          <SettingsSection
+            title="Theme settings"
+            description="Select the shared application design and your personal display mode."
+          >
+            <ThemeSettings />
+          </SettingsSection>
+        </RequirePermission>
 
         <SettingsSection
           title="Notifications"
@@ -215,6 +221,7 @@ export default function SettingsScreen() {
           </View>
         </SettingsSection>
       </View>
-    </Screen>
+      </Screen>
+    </PermissionScreen>
   );
 }

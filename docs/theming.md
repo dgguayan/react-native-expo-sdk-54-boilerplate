@@ -96,13 +96,13 @@ registry. No component switch statement is needed.
 
 Apply the included migration to the target Supabase project before enabling
 administrator changes. The `theme` row is publicly readable because it contains
-non-secret presentation data. Inserts and updates require a normalized Admin
-assignment in `user_roles`, checked by the database
-`current_user_has_role('admin')` helper.
+non-secret presentation data. Inserts and updates require the effective
+`theme.edit` permission, checked by the database `authorize()` helper.
 
-Role state is loaded once through the authorization RPC after login. The UI
-disables theme controls for non-admins, while Row Level Security rejects direct
-unauthorized REST writes. Role claims are not sourced from JWT metadata. See
+Authorization state is loaded through the authorization RPC after login and
+refreshed when grants change. The UI disables theme controls without
+`theme.edit`, while Row Level Security rejects direct unauthorized REST writes.
+Access is not sourced from JWT metadata. See
 [the RBAC guide](rbac.md) for schema, bootstrap, and permission extension
 details.
 

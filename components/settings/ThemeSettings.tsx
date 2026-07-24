@@ -14,6 +14,7 @@ import {
   type ThemePreset,
   type ThemePresetId,
 } from "@/constants/theme-presets";
+import { PERMISSIONS } from "@/constants/authorization";
 import type { ThemeMode } from "@/constants/theme";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { useAuth } from "@/providers/AuthProvider";
@@ -136,7 +137,7 @@ export function ThemeSettings() {
   const {
     authorizationError,
     authorizationLoading,
-    isAdmin,
+    can,
     refreshAuthorization,
   } = useAuth();
   const {
@@ -150,7 +151,8 @@ export function ThemeSettings() {
     tokens,
   } = useAppTheme();
   const responsive = useResponsiveLayout();
-  const canManage = isAdmin && !authorizationLoading;
+  const canManage =
+    can(PERMISSIONS.editTheme) && !authorizationLoading;
   const [selectedPresetId, setSelectedPresetId] =
     useState<ThemePresetId>(activePresetId);
   const [saving, setSaving] = useState(false);
@@ -312,7 +314,7 @@ export function ThemeSettings() {
                   lineHeight: 17,
                 }}
               >
-                The Admin role is required to change this application setting.
+                The theme.edit permission is required to change this application setting.
               </Text>
             ) : null}
           </View>

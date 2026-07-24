@@ -4,11 +4,14 @@ import type { ComponentProps } from "react";
 import { Text, View, type DimensionValue } from "react-native";
 
 import { Button } from "@/components/Button";
+import { PermissionScreen } from "@/components/auth/PermissionScreen";
+import { RequirePermission } from "@/components/auth/RequireRole";
 import { Screen } from "@/components/layout/Screen";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { inlineStyles } from "@/components/ui/Inline";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { PERMISSIONS } from "@/constants/authorization";
 import { useAppShell } from "@/context/AppShellContext";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { useAuth } from "@/providers/AuthProvider";
@@ -60,13 +63,16 @@ export default function DashboardScreen() {
   const stackSections = responsive.contentWidth < 900;
 
   return (
-    <Screen
+    <PermissionScreen permission={PERMISSIONS.viewDashboard}>
+      <Screen
       title={`Good morning, ${firstNameFromEmail(user?.email)}`}
       description="Here’s what is happening across your workspace today."
       action={
-        <Link href="/(protected)/projects" asChild>
-          <Button icon="folder-open-outline" title="View projects" variant="secondary" />
-        </Link>
+        <RequirePermission permission={PERMISSIONS.viewProjects}>
+          <Link href="/(protected)/projects" asChild>
+            <Button icon="folder-open-outline" title="View projects" variant="secondary" />
+          </Link>
+        </RequirePermission>
       }
     >
       <View
@@ -231,6 +237,7 @@ export default function DashboardScreen() {
           </View>
         </Card>
       </View>
-    </Screen>
+      </Screen>
+    </PermissionScreen>
   );
 }

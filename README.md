@@ -35,8 +35,10 @@ app/
   +not-found.tsx              Cross-platform unmatched route state
   (auth)/                     Public sign-in and registration stack
   (protected)/                Authenticated drawer routes
+    administration/           Permission-protected Users, Roles, and Permissions
 components/
   account/                    Avatar and adaptive account menu
+  administration/             Responsive authorization management editors
   auth/                       Shared public authentication layout
   feedback/                   Loading, empty, and error states
   layout/                     Header and responsive screen container
@@ -52,6 +54,7 @@ context/
 hooks/                        Platform-aware color and responsive-layout hooks
 lib/
   authorization.ts            Validated authorization RPC and reusable helpers
+  authorization-admin.ts      Typed administration RPC client
   supabase.ts                 Universal Supabase client and session storage
   theme-settings.ts           Theme cache, database, and realtime synchronization
 providers/
@@ -105,10 +108,12 @@ Apply the included Supabase migration before using administrator theme changes:
 supabase db push
 ```
 
-The RBAC migration seeds Admin, Manager, Staff, and User roles. Theme writes
-require a normalized Admin assignment; the database RLS policy—not the client
-UI—is the authorization boundary. See [the RBAC guide](docs/rbac.md), including
-the deterministic current-account bootstrap behavior for existing projects.
+The RBAC migrations seed Super Admin, Admin, Manager, Staff, and User roles,
+plus a granular `resource.action` permission catalog. Navigation, pages, action
+controls, administration RPCs, and theme writes consume permissions; database
+RLS and guarded functions—not the client UI—are the authorization boundary.
+See [the Roles and Permissions guide](docs/rbac.md), including feature
+registration and deterministic current-account bootstrap workflows.
 
 ## Commands
 
@@ -140,8 +145,9 @@ Native release builds should use EAS Build or local native tooling supported by 
   tenant overrides do not require component rewrites.
 - Responsive decisions use usable content width after reserved sidebar space and page gutters. Compact-phone density is centralized instead of repeated as one-off platform checks.
 - Icon-and-label controls use one inline layout contract: non-wrapping rows, non-shrinking icon slots, shrinkable text, and single-line truncation remain consistent across native and web targets.
-- Auth context hydrates one validated database authorization snapshot per login
-  and exposes `hasRole`, `isAdmin`, and `can`; Supabase RLS remains authoritative.
+- Auth context hydrates one validated database authorization snapshot per login,
+  refreshes it over Realtime, and exposes role-independent permission helpers;
+  Supabase RLS and guarded RPCs remain authoritative.
 - React context is used only for auth, authorization, theme, and application-shell UI state. A global store is not warranted by the current data model.
 - The screen examples contain complete local interactions and representative data. Replace those module-level datasets with repository/API hooks as the backend domain is introduced; the shell and route contracts do not need to change.
 - Accessibility labels, roles, selected/busy states, 44px touch targets, keyboard focus treatments, and reduced layout complexity are built into shared primitives rather than repeated per screen.

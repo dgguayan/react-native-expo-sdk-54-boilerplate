@@ -5,7 +5,7 @@ import {
 import { supabase } from "@/lib/supabase";
 
 const ROLE_SLUG = /^[a-z][a-z0-9_]*$/;
-const PERMISSION_SLUG = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
+const PERMISSION_SLUG = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 
 interface AuthorizationPayload {
   permissions?: unknown;
@@ -136,6 +136,20 @@ export function can(
   permission: string,
 ): boolean {
   return authorization.permissions.includes(permission.trim().toLowerCase());
+}
+
+export function hasAnyPermission(
+  authorization: AuthorizationSnapshot,
+  permissions: readonly string[],
+): boolean {
+  return permissions.some((permission) => can(authorization, permission));
+}
+
+export function hasAllPermissions(
+  authorization: AuthorizationSnapshot,
+  permissions: readonly string[],
+): boolean {
+  return permissions.every((permission) => can(authorization, permission));
 }
 
 export function getRoleLabel(role: string | null | undefined): string {
