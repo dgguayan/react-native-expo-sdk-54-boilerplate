@@ -10,7 +10,7 @@ import {
 import { InlineIcon, inlineStyles } from "@/components/ui/Inline";
 import { useAppTheme } from "@/providers/ThemeProvider";
 
-interface InputProps extends TextInputProps {
+export interface InputProps extends TextInputProps {
   error?: string;
   hint?: string;
   icon?: ComponentProps<typeof Ionicons>["name"];

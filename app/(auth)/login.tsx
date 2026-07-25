@@ -2,37 +2,39 @@ import { Link } from "expo-router";
 import { useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
+import { AuthNotice } from "@/components/auth/AuthNotice";
 import { AuthScaffold } from "@/components/auth/AuthScaffold";
+import { PasswordField } from "@/components/auth/PasswordField";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
+import { isValidEmail } from "@/lib/auth-validation";
 import { useAuth } from "@/providers/AuthProvider";
 import { useAppTheme } from "@/providers/ThemeProvider";
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
   const { branding, colors, tokens } = useAppTheme();
-  const { radii, spacing } = tokens;
   const passwordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [emailError, setEmailError] = useState<string | undefined>();
-  const [passwordError, setPasswordError] = useState<string | undefined>();
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const emailError =
+    emailTouched && !isValidEmail(email)
+      ? "Enter a valid email address."
+      : undefined;
+  const passwordError =
+    passwordTouched && !password ? "Enter your password." : undefined;
 
   const handleLogin = async () => {
     const normalizedEmail = email.trim();
-    const nextEmailError = EMAIL_PATTERN.test(normalizedEmail)
-      ? undefined
-      : "Enter a valid email address.";
-    const nextPasswordError = password ? undefined : "Enter your password.";
-    setEmailError(nextEmailError);
-    setPasswordError(nextPasswordError);
+    setEmailTouched(true);
+    setPasswordTouched(true);
     setFormError(null);
 
-    if (nextEmailError || nextPasswordError) return;
+    if (!isValidEmail(normalizedEmail) || !password) return;
 
     setLoading(true);
     const { error } = await signIn(normalizedEmail, password);
@@ -59,21 +61,7 @@ export default function LoginScreen() {
         </View>
       }
     >
-      {formError ? (
-        <View
-          accessibilityLiveRegion="polite"
-          accessibilityRole="alert"
-          style={{
-            borderRadius: radii.md,
-            backgroundColor: colors.dangerSoft,
-            padding: spacing.sm,
-          }}
-        >
-          <Text style={{ color: colors.danger, fontSize: 13, lineHeight: 19 }}>
-            {formError}
-          </Text>
-        </View>
-      ) : null}
+      {formError ? <AuthNotice message={formError} tone="danger" /> : null}
       <Input
         autoComplete="email"
         error={emailError}
@@ -82,15 +70,16 @@ export default function LoginScreen() {
         label="Email address"
         onChangeText={(value) => {
           setEmail(value);
-          if (emailError) setEmailError(undefined);
+          setFormError(null);
         }}
+        onBlur={() => setEmailTouched(true)}
         onSubmitEditing={() => passwordRef.current?.focus()}
         placeholder="you@example.com"
         returnKeyType="next"
         textContentType="emailAddress"
         value={email}
       />
-      <Input
+      <PasswordField
         ref={passwordRef}
         autoComplete="current-password"
         error={passwordError}
@@ -98,19 +87,30 @@ export default function LoginScreen() {
         label="Password"
         onChangeText={(value) => {
           setPassword(value);
-          if (passwordError) setPasswordError(undefined);
+          setFormError(null);
         }}
-        onSubmitEditing={handleLogin}
+        onBlur={() => setPasswordTouched(true)}
+        onSubmitEditing={() => void handleLogin()}
         placeholder="Enter your password"
         returnKeyType="done"
-        secureTextEntry
         textContentType="password"
         value={password}
       />
+      <View style={{ alignItems: "flex-end", marginTop: -tokens.spacing.xs }}>
+        <Link href="/(auth)/forgot-password" asChild>
+          <Pressable accessibilityRole="link" hitSlop={8}>
+            <Text
+              style={{ color: colors.link, fontSize: 13, fontWeight: "600" }}
+            >
+              Forgot password?
+            </Text>
+          </Pressable>
+        </Link>
+      </View>
       <Button
         fullWidth
         loading={loading}
-        onPress={handleLogin}
+        onPress={() => void handleLogin()}
         title="Sign in"
       />
     </AuthScaffold>

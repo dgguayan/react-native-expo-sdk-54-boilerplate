@@ -21,6 +21,7 @@ import {
   EMPTY_AUTHORIZATION,
   PERMISSIONS,
 } from "@/constants/authorization";
+import { usePasswordRecovery } from "@/hooks/use-password-recovery";
 import { supabase } from "@/lib/supabase";
 import type { AuthContextType } from "@/types";
 
@@ -35,6 +36,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     null,
   );
   const [authorizationLoading, setAuthorizationLoading] = useState(true);
+  const {
+    clearPasswordRecovery,
+    isPasswordRecoveryActive,
+    markPasswordRecoveryReady,
+    passwordRecoveryError,
+    passwordRecoveryState,
+    requestPasswordReset,
+    updateRecoveredPassword,
+  } = usePasswordRecovery();
   const isMountedRef = useRef(true);
   const sessionRef = useRef<Session | null>(null);
   const authorizationUserIdRef = useRef<string | null>(null);
@@ -138,8 +148,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!isMounted) return;
+      if (event === "PASSWORD_RECOVERY") {
+        markPasswordRecoveryReady();
+      }
 
       // Supabase recommends keeping the auth callback synchronous. Deferring
       // the authorization RPC also lets duplicate initial events share a request.
@@ -156,7 +169,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       authEventTimers.forEach(clearTimeout);
       subscription.unsubscribe();
     };
-  }, [applySession]);
+  }, [applySession, markPasswordRecoveryReady]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({
@@ -289,10 +302,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       hasPermission: can,
       hasRole,
       isAdmin,
+      isPasswordRecoveryActive,
       session,
       user,
       loading,
       primaryRole: authorization.primaryRole,
+      passwordRecoveryError,
+      passwordRecoveryState,
+      clearPasswordRecovery,
+      requestPasswordReset,
+      updateRecoveredPassword,
       refreshAuthorization,
       signIn,
       signUp,
@@ -304,17 +323,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
       authorizationError,
       authorizationLoading,
       can,
+      clearPasswordRecovery,
       hasAllPermissions,
       hasAnyPermission,
       hasRole,
       isAdmin,
+      isPasswordRecoveryActive,
       loading,
+      passwordRecoveryError,
+      passwordRecoveryState,
       refreshAuthorization,
+      requestPasswordReset,
       session,
       signIn,
       signOut,
       signUp,
       updateProfile,
+      updateRecoveredPassword,
       user,
     ],
   );

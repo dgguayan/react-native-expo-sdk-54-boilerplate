@@ -4,9 +4,10 @@ import { AppLoadingScreen } from "@/components/feedback/AppLoadingScreen";
 import { useAuth } from "@/providers/AuthProvider";
 
 export default function Index() {
-  const { session, loading } = useAuth();
+  const { isPasswordRecoveryActive, session, loading } = useAuth();
 
-  if (loading) return <AppLoadingScreen />;
+  if (loading && !isPasswordRecoveryActive) return <AppLoadingScreen />;
+  if (isPasswordRecoveryActive) return <AppLoadingScreen />;
 
   return session ? (
     <Redirect href="/(protected)/dashboard" />
