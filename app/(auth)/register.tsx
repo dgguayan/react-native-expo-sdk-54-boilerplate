@@ -1,41 +1,75 @@
 import { Link } from "expo-router";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
+import { AuthNotice } from "@/components/auth/AuthNotice";
 import { AuthScaffold } from "@/components/auth/AuthScaffold";
+import { PasswordField } from "@/components/auth/PasswordField";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
+import { evaluatePassword, isValidEmail } from "@/lib/auth-validation";
 import { useAuth } from "@/providers/AuthProvider";
 import { useAppTheme } from "@/providers/ThemeProvider";
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export default function RegisterScreen() {
   const { signUp } = useAuth();
-  const { colors, tokens } = useAppTheme();
-  const { radii, spacing } = tokens;
+  const { colors } = useAppTheme();
   const passwordRef = useRef<TextInput>(null);
+  const confirmPasswordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [emailError, setEmailError] = useState<string | undefined>();
-  const [passwordError, setPasswordError] = useState<string | undefined>();
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+  const [confirmPasswordTouched, setConfirmPasswordTouched] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const passwordEvaluation = useMemo(
+    () => evaluatePassword(password),
+    [password],
+  );
+  const passwordsMatch =
+    confirmPassword.length > 0 && password === confirmPassword;
+  const emailError =
+    emailTouched && !isValidEmail(email)
+      ? "Enter a valid email address."
+      : undefined;
+  const passwordError =
+    passwordTouched && !passwordEvaluation.isValid
+      ? password
+        ? "Complete all password requirements."
+        : "Create a password."
+      : undefined;
+  const confirmPasswordError =
+    confirmPasswordTouched && !passwordsMatch
+      ? confirmPassword
+        ? "Passwords do not match."
+        : "Confirm your password."
+      : undefined;
+  const canSubmit =
+    isValidEmail(email) &&
+    passwordEvaluation.isValid &&
+    passwordsMatch &&
+    !loading &&
+    !successMessage;
 
   const handleRegister = async () => {
     const normalizedEmail = email.trim();
-    const nextEmailError = EMAIL_PATTERN.test(normalizedEmail)
-      ? undefined
-      : "Enter a valid email address.";
-    const nextPasswordError =
-      password.length >= 6 ? undefined : "Use at least 6 characters.";
-    setEmailError(nextEmailError);
-    setPasswordError(nextPasswordError);
+    setEmailTouched(true);
+    setPasswordTouched(true);
+    setConfirmPasswordTouched(true);
     setFormError(null);
     setSuccessMessage(null);
 
-    if (nextEmailError || nextPasswordError) return;
+    if (
+      !isValidEmail(normalizedEmail) ||
+      !passwordEvaluation.isValid ||
+      !passwordsMatch
+    ) {
+      return;
+    }
 
     setLoading(true);
     const { error } = await signUp(normalizedEmail, password);
@@ -69,26 +103,9 @@ export default function RegisterScreen() {
         </View>
       }
     >
-      {formError || successMessage ? (
-        <View
-          accessibilityLiveRegion="polite"
-          accessibilityRole={formError ? "alert" : undefined}
-          style={{
-            borderRadius: radii.md,
-            backgroundColor: formError ? colors.dangerSoft : colors.successSoft,
-            padding: spacing.sm,
-          }}
-        >
-          <Text
-            style={{
-              color: formError ? colors.danger : colors.success,
-              fontSize: 13,
-              lineHeight: 19,
-            }}
-          >
-            {formError ?? successMessage}
-          </Text>
-        </View>
+      {formError ? <AuthNotice message={formError} tone="danger" /> : null}
+      {successMessage ? (
+        <AuthNotice message={successMessage} tone="success" />
       ) : null}
       <Input
         autoComplete="email"
@@ -98,36 +115,61 @@ export default function RegisterScreen() {
         label="Email address"
         onChangeText={(value) => {
           setEmail(value);
-          if (emailError) setEmailError(undefined);
+          setFormError(null);
         }}
+        onBlur={() => setEmailTouched(true)}
         onSubmitEditing={() => passwordRef.current?.focus()}
         placeholder="you@example.com"
         returnKeyType="next"
         textContentType="emailAddress"
         value={email}
       />
-      <Input
+      <PasswordField
         ref={passwordRef}
         autoComplete="new-password"
         error={passwordError}
-        hint="At least 6 characters"
         icon="lock-closed-outline"
         label="Password"
         onChangeText={(value) => {
           setPassword(value);
-          if (passwordError) setPasswordError(undefined);
+          setFormError(null);
         }}
-        onSubmitEditing={handleRegister}
+        onBlur={() => setPasswordTouched(true)}
+        onSubmitEditing={() => confirmPasswordRef.current?.focus()}
         placeholder="Create a secure password"
-        returnKeyType="done"
-        secureTextEntry
+        returnKeyType="next"
         textContentType="newPassword"
         value={password}
       />
+      {password ? <PasswordStrength evaluation={passwordEvaluation} /> : null}
+      <PasswordField
+        ref={confirmPasswordRef}
+        autoComplete="new-password"
+        error={confirmPasswordError}
+        hint={
+          confirmPasswordTouched && passwordsMatch
+            ? "Passwords match."
+            : undefined
+        }
+        icon="shield-checkmark-outline"
+        label="Confirm password"
+        onBlur={() => setConfirmPasswordTouched(true)}
+        onChangeText={(value) => {
+          setConfirmPassword(value);
+          setConfirmPasswordTouched(true);
+          setFormError(null);
+        }}
+        onSubmitEditing={() => void handleRegister()}
+        placeholder="Re-enter your password"
+        returnKeyType="done"
+        textContentType="newPassword"
+        value={confirmPassword}
+      />
       <Button
+        disabled={!canSubmit}
         fullWidth
         loading={loading}
-        onPress={handleRegister}
+        onPress={() => void handleRegister()}
         title="Create account"
       />
     </AuthScaffold>

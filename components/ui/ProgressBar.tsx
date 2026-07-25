@@ -3,16 +3,22 @@ import { View } from "react-native";
 import { useAppTheme } from "@/providers/ThemeProvider";
 
 interface ProgressBarProps {
+  accessibilityLabel?: string;
   color?: string;
   value: number;
 }
 
-export function ProgressBar({ color, value }: ProgressBarProps) {
+export function ProgressBar({
+  accessibilityLabel,
+  color,
+  value,
+}: ProgressBarProps) {
   const { colors, tokens } = useAppTheme();
   const normalizedValue = Math.min(100, Math.max(0, value));
 
   return (
     <View
+      accessibilityLabel={accessibilityLabel}
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: normalizedValue }}
       style={{

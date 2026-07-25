@@ -79,6 +79,13 @@ Production web exports enable Router 6 async routes, so route modules are split 
 
 Authentication is client-side on static web exports. Sensitive authorization must still be enforced by Supabase Row Level Security or another backend policy; a client-side route guard is a user-experience boundary, not a data-security boundary.
 
+Password inputs share accessible visibility controls, real-time strength and
+match validation, and one password-policy contract. Recovery uses Supabase's
+server-issued, expiring token and an always-available callback route across web
+and native. See [the authentication guide](docs/authentication.md) for redirect
+allow-list, SMTP, expiry, rate-limit, password-policy, and release-test
+configuration.
+
 ## Theme and UI state
 
 Administrators can create, edit, duplicate, import/export, version, preview,
