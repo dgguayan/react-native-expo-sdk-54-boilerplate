@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "react-native-expo-sdk-54-boilerplate",
-    "slug": "react-native-expo-sdk-54-boilerplate",
+    "name": "SulitClubPH",
+    "slug": "sulitclubph",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
